@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<title>Medication Tracker</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;color:#111}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f7;min-height:100vh}
+.app{max-width:520px;margin:auto;min-height:100vh;background:white;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom)}
+header{text-align:center;padding:34px 0 20px}
+h1{font-size:32px;margin:0 0 8px;font-weight:750}
+.date{color:#6b6b70;font-size:16px}
+.card{margin-top:18px;border-radius:24px;padding:28px 20px;text-align:center;background:#f5f5f7}
+.icon{font-size:58px;margin-bottom:14px}
+.status{font-size:25px;font-weight:750;margin:4px 0 10px}
+.status.not{color:#c56a00}.status.yes{color:#18864b}
+.message{color:#6b6b70;line-height:1.45;font-size:16px}
+button{border:0;border-radius:16px;font-size:18px;font-weight:700;padding:18px 20px;width:100%;margin-top:24px;background:#18864b;color:white;box-shadow:0 5px 14px rgba(24,134,75,.22)}
+button:active{transform:scale(.99)}
+button:disabled{background:#d5d5d7;color:#777;box-shadow:none}
+nav{display:flex;gap:10px;margin:22px 0}
+nav button{margin:0;background:#eeeef0;color:#333;padding:12px;font-size:16px;box-shadow:none}
+nav button.active{background:#111;color:#fff}
+.section{display:none}.section.active{display:block}
+.history{list-style:none;padding:0;margin:10px 0 30px}
+.item{display:flex;align-items:center;gap:13px;padding:15px 4px;border-bottom:1px solid #eee}
+.tick{font-size:25px;color:#18864b}
+.item-date{font-weight:650}.item-time{font-size:14px;color:#777;margin-top:3px}
+.empty{text-align:center;color:#777;padding:45px 20px}
+.small{font-size:13px;color:#888;text-align:center;line-height:1.4;padding:0 15px 25px}
+.danger{background:#eee;color:#a33;font-size:14px;padding:12px;margin-top:8px;box-shadow:none}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>Medication Tracker</h1>
+<div class="date" id="today"></div>
+</header>
+
+<nav>
+<button id="todayTab" class="active" onclick="showTab('today')">Today</button>
+<button id="historyTab" onclick="showTab('history')">History</button>
+</nav>
+
+<section id="todaySection" class="section active">
+<div class="card">
+<div class="icon" id="icon">💊</div>
+<div class="status not" id="status">Not recorded today</div>
+<div class="message" id="message">If you have taken your medication, press the button below to record it.</div>
+<button id="takenButton" onclick="recordTaken()">I've Taken My Medication</button>
+</div>
+</section>
+
+<section id="historySection" class="section">
+<div id="history"></div>
+</section>
+
+<div class="small">
+This app is a simple record-keeping aid. It does not provide medical advice or tell you whether you should take another dose.
+</div>
+</div>
+
+<script>
+const KEY="medicationTrackerEntriesV1";
+
+function load(){
+ try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return []}
+}
+function save(entries){localStorage.setItem(KEY,JSON.stringify(entries))}
+function dateKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function todayEntry(){
+ const key=dateKey(new Date());
+ return load().find(x=>x.day===key);
+}
+function formatDate(d){
+ return d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+function formatTime(d){
+ return d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+}
+function refresh(){
+ const now=new Date();
+ document.getElementById("today").textContent=formatDate(now);
+ const entry=todayEntry();
+ const status=document.getElementById("status");
+ const message=document.getElementById("message");
+ const button=document.getElementById("takenButton");
+ const icon=document.getElementById("icon");
+ if(entry){
+   status.textContent="Taken today";
+   status.className="status yes";
+   message.textContent="Recorded at "+formatTime(new Date(entry.takenAt))+". You have already recorded today's medication.";
+   button.disabled=true;
+   button.textContent="Medication Recorded";
+   icon.textContent="✅";
+ }else{
+   status.textContent="Not recorded today";
+   status.className="status not";
+   message.textContent="If you have taken your medication, press the button below to record it.";
+   button.disabled=false;
+   button.textContent="I've Taken My Medication";
+   icon.textContent="💊";
+ }
+ renderHistory();
+}
+function recordTaken(){
+ if(todayEntry()) return;
+ const now=new Date();
+ const entries=load();
+ entries.push({day:dateKey(now),takenAt:now.toISOString()});
+ entries.sort((a,b)=>new Date(b.takenAt)-new Date(a.takenAt));
+ save(entries);
+ refresh();
+}
+function renderHistory(){
+ const el=document.getElementById("history");
+ const entries=load().sort((a,b)=>new Date(b.takenAt)-new Date(a.takenAt));
+ if(!entries.length){
+   el.innerHTML='<div class="empty">No medication history yet.</div>';
+   return;
+ }
+ el.innerHTML='<ul class="history">'+entries.map((e,i)=>{
+   const d=new Date(e.takenAt);
+   return '<li class="item"><div class="tick">✓</div><div><div class="item-date">'+formatDate(d)+'</div><div class="item-time">Taken at '+formatTime(d)+'</div></div></li>';
+ }).join("")+'</ul>';
+}
+function showTab(tab){
+ const today=tab==="today";
+ document.getElementById("todaySection").classList.toggle("active",today);
+ document.getElementById("historySection").classList.toggle("active",!today);
+ document.getElementById("todayTab").classList.toggle("active",today);
+ document.getElementById("historyTab").classList.toggle("active",!today);
+ if(!today) renderHistory();
+}
+refresh();
+</script>
+</body>
+</html>
